@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ahenk · Sade yazı logosu seçenekleri</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px; background: #e8e1d2; color: #182b49; font: 15px/1.45 system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .note { margin: 0 0 16px; color: #594333; font-size: 14px; max-width: 640px; }
+  .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; max-width: 1000px; }
+  article { background: #fffdf8; border: 1px solid #ddd3bf; border-radius: 18px; padding: 14px; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  .desc { margin: 0 0 12px; color: #594333; font-size: 14px; }
+  .panel { display: grid; place-items: center; border-radius: 12px; margin-bottom: 10px; }
+  .light { background: #f5f0e6; height: 130px; border: 1px solid #ddd3bf; }
+  .dark { background: #182b49; height: 100px; }
+  .bar { background: #f5f0e6; height: 58px; justify-items: start; padding: 0 16px; border: 1px solid #ddd3bf; }
+
+  .mark { white-space: nowrap; }
+  /* A · Klasik */
+  .a { font: 400 var(--s) Georgia, 'Times New Roman', serif; letter-spacing: .34em; padding-left: .34em; text-align: center; }
+  .a i { display: block; height: 1px; margin: calc(var(--s) * .32) auto 0; width: 70%; background: #d49a2c; position: relative; }
+  .a i::after { content: ""; position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; background: #d49a2c; transform: translate(-50%, -50%) rotate(45deg); }
+  /* B · Nokta */
+  .b { font: 500 var(--s) Georgia, 'Times New Roman', serif; letter-spacing: -.01em; }
+  .b span { color: #e0a22a; }
+  /* C · Modern */
+  .c { font: 700 var(--s) system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: -.045em; }
+  .c span { background: linear-gradient(100deg, #182b49 10%, #0b8a6e 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .dark .a { color: #f5f0e6; }
+  .dark .b { color: #f5f0e6; }
+  .dark .c span { background: linear-gradient(100deg, #f5f0e6 10%, #5fe3bf 95%); -webkit-background-clip: text; background-clip: text; }
+</style>
+</head>
+<body>
+<h1>Ahenk · Sade yazı logosu (taslak)</h1>
+<p class="note">Simge yok. Yazı tipleri cihazda hazır gelen Georgia ve sistem yazı tipidir; son logo için yazı tipi dosyası gömülür.</p>
+<div class="list" id="list"></div>
+<script>
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  }
+  const options = [
+    ['A · Klasik', 'Geniş aralıklı büyük harfler ve ince altın çizgi.', (s) => { const m = el('div', 'mark a', 'AHENK'); m.append(el('i')); m.style.setProperty('--s', s + 'px'); return m; }],
+    ['B · Nokta', 'Serif “Ahenk” ve sonunda canlı altın nokta.', (s) => { const m = el('div', 'mark b', 'Ahenk'); m.append(el('span', '', '.')); m.style.setProperty('--s', s + 'px'); return m; }],
+    ['C · Modern', 'Küçük harfli kalın sans, lacivertten zümrüte geçişli.', (s) => { const m = el('div', 'mark c'); m.append(el('span', '', 'ahenk')); m.style.setProperty('--s', s + 'px'); return m; }],
+  ];
+  for (const [title, desc, build] of options) {
+    const card = el('article');
+    const light = el('div', 'panel light'); light.append(build(46));
+    const dark = el('div', 'panel dark'); dark.append(build(38));
+    const bar = el('div', 'panel bar'); bar.append(build(24));
+    card.append(el('h2', '', title), el('p', 'desc', desc), light, dark, bar);
+    document.getElementById('list').append(card);
+  }
+</script>
+</body>
+</html>

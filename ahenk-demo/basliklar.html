@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ahenk · Üst bölüm seçenekleri</title>
+<style>
+  body { margin: 0; padding: 16px; background: #d9d1bf; color: #182b49; font: 15px/1.45 system-ui, sans-serif; }
+  .list { display: flex; gap: 16px; flex-wrap: wrap; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  iframe { width: 340px; height: 520px; border: 0; border-radius: 22px; background: #f5f0e6; box-shadow: 0 8px 22px rgb(24 43 73 / .2); pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="list" id="list"></div>
+<script>
+  const common = '.topbar{padding:16px 20px 18px;border:0;position:relative}.brand{font-size:34px}';
+  const dark = (to) => `.brand span{background-image:linear-gradient(100deg,#f5f0e6 15%,${to} 95%)}.badge{color:#f5f0e6;border-color:rgb(245 240 230 / .45)}`;
+  const options = [
+    ['A · Lacivert', '.topbar{background:#182b49;border-radius:0 0 28px 28px;box-shadow:0 8px 20px rgb(24 43 73 / .28)}' + dark('#5fe3bf')],
+    ['B · Geçişli dalga', '.topbar{background:linear-gradient(115deg,#182b49 20%,#0b7a63);padding-bottom:30px}.topbar::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:18px;background:#f5f0e6;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 100 20\' preserveAspectRatio=\'none\'%3E%3Cpath d=\'M0 8C25 26 60 -8 100 10V20H0Z\'/%3E%3C/svg%3E") center/100% 100% no-repeat}' + dark('#9ff0d6')],
+    ['C · Beyaz ve renk şeridi', '.topbar{background:#fff;box-shadow:0 6px 18px rgb(24 43 73 / .14)}.topbar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:linear-gradient(90deg,#182b49,#0b8a6e,#e0a22a)}'],
+  ];
+  for (const [title, css] of options) {
+    const box = document.createElement('div');
+    const heading = document.createElement('h2');
+    heading.textContent = title;
+    const frame = document.createElement('iframe');
+    frame.title = title;
+    frame.addEventListener('load', () => {
+      const style = frame.contentDocument.createElement('style');
+      style.textContent = common + css;
+      frame.contentDocument.head.append(style);
+    });
+    frame.src = 'index.html#bugun';
+    box.append(heading, frame);
+    document.getElementById('list').append(box);
+  }
+</script>
+</body>
+</html>

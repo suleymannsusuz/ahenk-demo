@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Ahenk · Tanıtım filmi</title>
+<style>
+  html, body { margin: 0; background: #0e1a2e; }
+  canvas { display: block; width: 1080px; height: 1920px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// 1080×1920 dikey tanıtım filmi. Uygulamanın gerçek kullanım kaydı (kayit/) telefon çerçevesinde oynatılır.
+const W = 1080, H = 1920;
+const ctx = document.getElementById('c').getContext('2d');
+const FONT = "'Segoe UI', system-ui, sans-serif";
+const CREAM = '#f5f0e6', MINT = '#5fe3bf', NAVY = '#182b49';
+
+// Telefon ekranı: kayıt 390×844 css piksel.
+const SW = 610, SH = Math.round(610 * 844 / 390), SX = (W - SW) / 2, SY = 470, SCALE = SW / 390;
+
+const INTRO = 2.6, OUTRO = 3.4;
+// Kayıt zamanı (sn, ilk kareye göre) → film. s: hız.
+const SEGS = [
+  { sc: 'A', r0: 0, r1: 5.3, s: 1 },
+  { sc: 'B', r0: 5.3, r1: 7.2, s: 1 },
+  { sc: 'E', r0: 7.2, r1: 8.6, s: 1 }, { sc: 'E', r0: 8.6, r1: 9.3, s: 1 }, { sc: 'E', r0: 9.75, r1: 11.45, s: 1 },
+  { sc: 'E', r0: 11.6, r1: 12.95, s: 1 }, { sc: 'E', r0: 12.95, r1: 14.0, s: 1 },
+  { sc: 'C', r0: 15.07, r1: 19.85, s: 1 },
+  { sc: 'D', r0: 20.52, r1: 21.72, s: 1 }, { sc: 'D', r0: 21.72, r1: 24.52, s: 1.5 }, { sc: 'D', r0: 24.52, r1: 25.72, s: 1 },
+  { sc: 'D', r0: 26.2, r1: 29.7, s: 1 },
+];
+// Yukarıdaki zamanlar onaylanan kayda göredir (10 Aralık, parça ekleme sahnesiyle). Bu kaydın olayları (sahne işaretleri ve dokunuşlar):
+const REF = {
+  marks: { bugun: 0, gardirop: 5.31, ekle: 7.23, ekle_son: 15.07, kombin: 15.07, kombin_son: 19.9, asistan: 20.58, bekle: 25.34, yanit: 26.37, son: 30.58 },
+  taps: [2.41, 5.32, 7.23, 9.84, 11.77, 12.57, 15.49, 16.79, 19.9, 20.58, 21.69, 24.45],
+};
+// Yeni bir kayıtta her zaman, en yakın olaya göre kaydırılır: asistanın cevap süresi değişse de kurgu aynı kalır.
+function remap(rec) {
+  const t0 = rec.marks.bugun, names = Object.keys(REF.marks);
+  if (rec.taps.length !== REF.taps.length || names.some((n) => rec.marks[n] == null)) throw new Error('kayıt, onaylı kurguyla aynı adımları içermiyor');
+  const ref = [...names.map((n) => REF.marks[n]), ...REF.taps];
+  const now = [...names.map((n) => rec.marks[n] - t0), ...rec.taps.map((p) => p.t - t0)];
+  return (r) => { let k = 0; for (let i = 1; i < ref.length; i++) if (Math.abs(ref[i] - r) < Math.abs(ref[k] - r)) k = i; return now[k] + (r - ref[k]); };
+}
+let MAIN_END, TOTAL;
+function timeline() {
+  let o = INTRO;
+  for (const g of SEGS) { g.o0 = o; o += (g.r1 - g.r0) / g.s; g.o1 = o; }
+  MAIN_END = o; TOTAL = MAIN_END + OUTRO;
+}
+
+// Başlıklar: film zamanı (başlangıç) → metin.
+const CAPS = [
+  { t: INTRO, a: 'Her sabah, havaya göre\nbir kombin', b: 'Hava durumu kendiliğinden gelir' },
+  { t: null, rec: 2.58, a: 'Beğenmedin mi?\nTek dokunuş.', b: 'Yağmurda şemsiye bile unutulmaz' },
+  { t: null, sc: 'B', a: 'Bütün gardırobun\ncebinde', b: 'Kategoriye ve renge göre düzenli' },
+  { t: null, sc: 'E', a: 'Kendi kıyafetin,\nkendi dolabın', b: 'Fotoğrafını çek, gerisini Ahenk halletsin' },
+  { t: null, sc: 'C', a: 'Hazır kombinler,\ntek bakışta', b: 'Sıcak, ılık, soğuk diye ayrılmış' },
+  { t: null, rec: 17.12, a: 'Her kombinin\nbir nedeni var', b: 'Ahenk neden seçtiğini anlatır' },
+  { t: null, sc: 'D', a: 'Asistana sor', b: 'Kendi gardırobundan cevap verir' },
+];
+
+let REC, FR = [], T0;
+const outOf = (r) => { for (const g of SEGS) if (r >= g.r0 && r <= g.r1) return g.o0 + (r - g.r0) / g.s; return null; };
+const recOf = (t) => { for (const g of SEGS) if (t < g.o1) return t < g.o0 ? g.r0 : g.r0 + (t - g.o0) * g.s; return SEGS.at(-1).r1; };
+const segOf = (t) => SEGS.findIndex((g) => t < g.o1);
+function frameAt(r) {
+  let lo = 0, hi = FR.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (REC.frames[m] - T0 <= r + 1e-4) lo = m; else hi = m - 1; }
+  return FR[lo];
+}
+
+async function load() {
+  REC = await (await fetch('kayit/kayit.json')).json();
+  T0 = REC.marks.bugun;
+  const map = remap(REC);
+  for (const g of SEGS) { g.r0 = +map(g.r0).toFixed(3); g.r1 = +map(g.r1).toFixed(3); }
+  SEGS.forEach((g, i) => { if (!(g.r1 > g.r0) || (i && g.r0 < SEGS[i - 1].r1)) throw new Error('kurgu parçaları çakışıyor: ' + i); });
+  for (const c of CAPS) if (c.rec != null) c.rec = map(c.rec);
+  timeline();
+  FR = await Promise.all(REC.frames.map((_, i) => fetch(`kayit/f/${String(i).padStart(4, '0')}.jpg`).then((r) => r.blob()).then(createImageBitmap)));
+  for (const c of CAPS) {
+    if (c.rec != null) c.t = outOf(c.rec);
+    if (c.sc) c.t = SEGS.find((g) => g.sc === c.sc).o0;
+  }
+  await document.fonts.ready;
+}
+
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const easeOut = (x) => 1 - Math.pow(1 - clamp(x), 3);
+
+function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+// Arka plan ve telefon gövdesi (gölgeli) bir kez çizilip saklanır; her karede yalnız kopyalanır.
+const BG = document.createElement('canvas'); BG.width = W; BG.height = H;
+{
+  const b = BG.getContext('2d');
+  const g = b.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#1d3357'); g.addColorStop(1, '#0c1729');
+  b.fillStyle = g; b.fillRect(0, 0, W, H);
+  const glow = b.createRadialGradient(W / 2, 1150, 40, W / 2, 1150, 760);
+  glow.addColorStop(0, 'rgba(95,227,191,0.20)'); glow.addColorStop(1, 'rgba(95,227,191,0)');
+  b.fillStyle = glow; b.fillRect(0, 0, W, H);
+}
+const PAD = 140;
+const BODY = document.createElement('canvas'); BODY.width = SW + 2 * PAD; BODY.height = SH + 2 * PAD;
+{
+  const b = BODY.getContext('2d');
+  b.shadowColor = 'rgba(0,0,0,0.45)'; b.shadowBlur = 60; b.shadowOffsetY = 24;
+  b.beginPath(); b.roundRect(PAD - 18, PAD - 18, SW + 36, SH + 36, 72);
+  b.fillStyle = '#0a1220'; b.fill();
+  b.shadowColor = 'transparent';
+  b.lineWidth = 3; b.strokeStyle = '#33476a'; b.stroke();
+}
+
+function background() { ctx.drawImage(BG, 0, 0); }
+
+function logo(cx, cy, size, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = `700 ${size}px ${FONT}`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (ctx.letterSpacing !== undefined) ctx.letterSpacing = `${-0.045 * size}px`;
+  const w = ctx.measureText('ahenk').width;
+  const g = ctx.createLinearGradient(cx - w / 2, 0, cx + w / 2, 0);
+  g.addColorStop(0.15, CREAM); g.addColorStop(0.95, MINT);
+  ctx.fillStyle = g;
+  ctx.fillText('ahenk', cx, cy);
+  ctx.restore();
+}
+
+function text(str, x, y, size, color, weight = 600, alpha = 1, lh = 1.18) {
+  ctx.save();
+  ctx.globalAlpha = alpha; ctx.fillStyle = color;
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  str.split('\n').forEach((line, i) => ctx.fillText(line, x, y + i * size * lh));
+  ctx.restore();
+}
+
+function screen(t) {
+  const i = segOf(t);
+  const r = recOf(t);
+  let img = frameAt(r), prev = null, mix = 1;
+  // Kesintili geçişlerde kısa çapraz geçiş.
+  if (i > 0 && SEGS[i - 1].r1 !== SEGS[i].r0 && t - SEGS[i].o0 < 0.3) {
+    prev = frameAt(SEGS[i - 1].r1); mix = (t - SEGS[i].o0) / 0.3;
+  }
+  ctx.save();
+  rrect(SX, SY, SW, SH, 54); ctx.clip();
+  ctx.fillStyle = '#f4f6fa'; ctx.fillRect(SX, SY, SW, SH);
+  if (prev) ctx.drawImage(prev, SX, SY, SW, SH);
+  ctx.globalAlpha = mix;
+  ctx.drawImage(img, SX, SY, SW, SH);
+  ctx.globalAlpha = 1;
+  // Dokunuşlar
+  for (const tp of REC.taps) {
+    const to = outOf(tp.t - T0);
+    if (to == null) continue;
+    const d = t - to;
+    if (d < 0 || d > 0.65) continue;
+    const x = SX + tp.x * SCALE, y = SY + tp.y * SCALE;
+    if (d < 0.3) {
+      ctx.fillStyle = `rgba(24,43,73,${0.28 * (1 - d / 0.3)})`;
+      ctx.beginPath(); ctx.arc(x, y, 30, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = `rgba(11,122,99,${0.9 * (1 - d / 0.65)})`; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(x, y, 24 + 44 * easeOut(d / 0.65), 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function phone(t, dy, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(0, dy);
+  ctx.drawImage(BODY, SX - PAD, SY - PAD);
+  screen(t);
+  ctx.restore();
+}
+
+function captions(t) {
+  let cur = -1;
+  CAPS.forEach((c, i) => { if (t >= c.t) cur = i; });
+  if (cur < 0) return;
+  const c = CAPS[cur];
+  const k = easeOut((t - c.t) / 0.45);
+  const out = t > MAIN_END - 0.35 ? clamp((MAIN_END - t) / 0.35) : 1;
+  const a = k * out;
+  const twoLines = c.a.includes('\n');
+  text(c.a, W / 2, (twoLines ? 196 : 250) + (1 - k) * 26, 76, CREAM, 700, a);
+  text(c.b, W / 2, 404 + (1 - k) * 18, 36, MINT, 500, a * 0.95);
+}
+
+function render(t) {
+  background(t);
+  // Açılış
+  if (t < INTRO + 0.4) {
+    const inA = easeOut(t / 0.8);
+    const outA = 1 - ease((t - (INTRO - 0.5)) / 0.6);
+    logo(W / 2, 860 - (1 - inA) * 30, 230, inA * outA);
+    text('Gardırobun, her sabah hazır.', W / 2, 1040, 50, CREAM, 500, clamp((t - 0.5) / 0.6) * outA);
+  }
+  // Telefon girişi ve çıkışı
+  const enter = ease((t - (INTRO - 0.45)) / 0.75);
+  const leave = ease((t - MAIN_END) / 0.6);
+  if (enter > 0 && leave < 1) phone(Math.min(t, MAIN_END), (1 - enter) * 900 + leave * 900, Math.min(enter * 1.5, 1) * (1 - leave));
+  if (t < MAIN_END + 0.1) captions(t);
+  // Kapanış
+  if (t > MAIN_END + 0.2) {
+    const k = easeOut((t - MAIN_END - 0.2) / 0.7);
+    logo(W / 2, 800 - (1 - k) * 30, 230, k);
+    text('Kişisel gardırop ve kombin asistanı', W / 2, 990, 46, CREAM, 600, clamp((t - MAIN_END - 0.5) / 0.6));
+    text('Havaya göre öneri · Gardırop · Yapay zekâ asistanı', W / 2, 1066, 34, MINT, 500, clamp((t - MAIN_END - 0.8) / 0.6));
+  }
+}
+
+// Müzik: "Advertising Marketing" (AtlasAudio, Pixabay lisansı). İlk 28,7 sn; 17. sn'deki yükseliş asistan sahnesine denk gelir.
+const MUSIC = 'muzik/atlasaudio-advertising-marketing-617541.mp3';
+const M_FROM = 0, M_IN = 0.5, M_OUT = 2.5, M_VOL = 0.85;
+async function loadMusic(actx) { return actx.decodeAudioData(await (await fetch(MUSIC)).arrayBuffer()); }
+function playMusic(actx, buf, when, dest) {
+  const src = actx.createBufferSource(); src.buffer = buf;
+  const g = actx.createGain();
+  g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(M_VOL, when + M_IN);
+  g.gain.setValueAtTime(M_VOL, when + TOTAL - M_OUT); g.gain.linearRampToValueAtTime(0, when + TOTAL);
+  src.connect(g).connect(dest);
+  src.start(when, M_FROM, TOTAL + 0.1);
+  return src;
+}
+
+// Başsız Chrome'dan çağrılır: tek kareyi çizer.
+window.ciz = async (t) => { render(t); return true; };
+
+// Gerçek zamanlı çizip MediaRecorder ile görüntü + müzik kaydı; base64 döndürür. Zaman, müziğin saatinden alınır.
+window.kaydet = async (prefer) => {
+  const actx = new AudioContext({ sampleRate: 48000 });
+  await actx.resume();
+  const buf = await loadMusic(actx);
+  const adest = actx.createMediaStreamDestination();
+  const video = document.getElementById('c').captureStream(30).getVideoTracks();
+  const stream = new MediaStream([...video, ...adest.stream.getAudioTracks()]);
+  const types = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.640028,opus', 'video/mp4', 'video/webm;codecs=vp9,opus'];
+  const mime = (prefer || types).find((m) => MediaRecorder.isTypeSupported(m));
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 14_000_000, audioBitsPerSecond: 256_000 });
+  let err = null; rec.onerror = (e) => { err = String(e.error || e); };
+  const parts = [];
+  rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  const done = new Promise((res) => { rec.onstop = res; });
+  render(0);
+  rec.start(500);
+  const s0 = actx.currentTime + 0.3;
+  playMusic(actx, buf, s0, adest);
+  let n = 0;
+  const w0 = performance.now();
+  await new Promise((res) => {
+    const step = () => {
+      const t = actx.currentTime - s0;
+      render(clamp(t, 0, TOTAL)); n++;
+      if (t < TOTAL + 0.2) requestAnimationFrame(step); else res();
+    };
+    requestAnimationFrame(step);
+  });
+  rec.stop();
+  await done;
+  const blob = new Blob(parts, { type: mime });
+  const b64 = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result.slice(fr.result.indexOf(';base64,') + 8)); fr.readAsDataURL(blob); });
+  return { mime, b64, total: TOTAL, fps: n / ((performance.now() - w0) / 1000), audioState: actx.state, sr: actx.sampleRate, err, parts: parts.length };
+};
+
+// Kare kare kodlama (WebCodecs): her kare tam 1/30 sn'de çizilir, kare atlanamaz; müzik aynı zaman çizelgesinde.
+// Dönen: kodlanmış örneklerin boyut/zaman bilgisi + tek base64 veri; MP4'ü Python yazar.
+window.kodla = async (fps = 30, opt = {}) => {
+  const N = Math.round(TOTAL * fps) + 1;
+  const vchunks = [], achunks = [];
+  let vdesc = null, adesc = null, verr = null, aerr = null;
+  const venc = new VideoEncoder({
+    output: (c, m) => { if (m?.decoderConfig?.description) vdesc = new Uint8Array(m.decoderConfig.description); const b = new Uint8Array(c.byteLength); c.copyTo(b); vchunks.push({ t: c.timestamp, d: c.duration, k: c.type === 'key', b }); },
+    error: (e) => { verr = String(e); },
+  });
+  // Yazılım kodlayıcı: bu makinedeki donanım H.264 kodlayıcısı rastgele kareleri bozuyordu (2026-12-10).
+  const vcfg = { codec: 'avc1.640028', width: W, height: H, bitrate: 8_000_000, bitrateMode: 'constant', hardwareAcceleration: 'prefer-software', framerate: fps, latencyMode: 'quality', avc: { format: 'avc' }, ...opt };
+  const vs = await VideoEncoder.isConfigSupported(vcfg);
+  if (!vs.supported) throw new Error('H.264 kodlayıcı desteklenmiyor');
+  venc.configure(vcfg);
+  const cv = document.getElementById('c');
+  for (let i = 0; i < N; i++) {
+    render(Math.min(i / fps, TOTAL));
+    const f = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+    venc.encode(f, { keyFrame: i % fps === 0 });
+    f.close();
+    if (venc.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 4));
+  }
+  await venc.flush(); venc.close();
+
+  // Ses: müziği (girişi ve kısılmasıyla) çevrimdışı çiz, AAC'ye kodla
+  const SR = 48000;
+  const off = new OfflineAudioContext(2, Math.ceil(TOTAL * SR), SR);
+  const mbuf = await loadMusic(off);
+  playMusic(off, mbuf, 0, off.destination);
+  const pcm = await off.startRendering();
+  const aenc = new AudioEncoder({
+    output: (c, m) => { if (m?.decoderConfig?.description) adesc = new Uint8Array(m.decoderConfig.description); const b = new Uint8Array(c.byteLength); c.copyTo(b); achunks.push({ t: c.timestamp, d: c.duration, k: true, b }); },
+    error: (e) => { aerr = String(e); },
+  });
+  const acfg = { codec: 'mp4a.40.2', sampleRate: SR, numberOfChannels: 2, bitrate: 192_000 };
+  const as = await AudioEncoder.isConfigSupported(acfg);
+  if (!as.supported) throw new Error('AAC kodlayıcı desteklenmiyor');
+  aenc.configure(acfg);
+  const L = pcm.getChannelData(0), R = pcm.getChannelData(1), F = 1024;
+  for (let s = 0; s < pcm.length; s += F) {
+    const n = Math.min(F, pcm.length - s);
+    const data = new Float32Array(n * 2); data.set(L.subarray(s, s + n), 0); data.set(R.subarray(s, s + n), n);
+    const ad = new AudioData({ format: 'f32-planar', sampleRate: SR, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(s * 1e6 / SR), data });
+    aenc.encode(ad); ad.close();
+  }
+  await aenc.flush(); aenc.close();
+
+  const all = [...vchunks, ...achunks];
+  const blob = new Blob(all.map((c) => c.b));
+  const b64 = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result.slice(fr.result.indexOf(';base64,') + 8)); fr.readAsDataURL(blob); });
+  const meta = (arr) => arr.map((c) => [c.t, c.d, c.k ? 1 : 0, c.b.byteLength]);
+  const hex = (u) => u ? [...u].map((x) => x.toString(16).padStart(2, '0')).join('') : null;
+  return { fps, W, H, SR, total: TOTAL, verr, aerr, vdesc: hex(vdesc), adesc: hex(adesc), video: meta(vchunks), audio: meta(achunks), b64 };
+};
+
+// Hangi H.264 yapılandırmalarının desteklendiğini döndürür.
+window.yoklaH264 = async () => {
+  const out = {};
+  for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.42e032']) for (const hw of ['prefer-software', 'prefer-hardware', 'no-preference']) {
+    const r = await VideoEncoder.isConfigSupported({ codec, width: W, height: H, bitrate: 8_000_000, framerate: 30, hardwareAcceleration: hw, avc: { format: 'avc' } }).catch((e) => ({ supported: String(e) }));
+    out[codec + ' ' + hw] = r.supported;
+  }
+  return out;
+};
+
+// Kodlanmış dosyanın her karesini, olması gereken görüntüyle karşılaştırır. Sonuç window.taramaSonucu'na yazılır.
+// Kullanım (film sayfasında, konsoldan): tara('ahenk-tanitim.mp4')  →  { kare, bozukKare, enKotu, liste }
+window.tara = async (file) => {
+  window.taramaSonucu = 'çalışıyor';
+  const blob = await (await fetch(file + '?' + Date.now())).blob();
+  const v = document.createElement('video'); v.muted = true; v.src = URL.createObjectURL(blob);
+  await new Promise((r) => v.addEventListener('loadeddata', r, { once: true }));
+  const mk = () => { const c = document.createElement('canvas'); c.width = 270; c.height = 480; return c.getContext('2d', { willReadFrequently: true }); };
+  const ga = mk(), gb = mk(), N = Math.round(v.duration * 30), bad = []; let worst = 0;
+  for (let f = 0; f < N; f++) {
+    v.currentTime = (f + 0.5) / 30; await new Promise((r) => v.addEventListener('seeked', r, { once: true }));
+    ga.drawImage(v, 0, 0, 270, 480); render(Math.min(f / 30, TOTAL)); gb.drawImage(document.getElementById('c'), 0, 0, 270, 480);
+    const A = ga.getImageData(0, 0, 270, 480).data, B = gb.getImageData(0, 0, 270, 480).data;
+    let n = 0; for (let i = 0; i < A.length; i += 4) if ((Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2])) / 3 > 45) n++;
+    worst = Math.max(worst, n); if (n > 300) bad.push(f + ':' + n);
+  }
+  URL.revokeObjectURL(v.src);
+  return (window.taramaSonucu = { file, kare: N, sure: v.duration, bozukKare: bad.length, enKotu: worst, liste: bad.slice(0, 40).join(' ') });
+};
+
+window.hazir = load().then(() => { render(0); return { total: TOTAL, frames: FR.length }; });
+
+// Önizleme: ?oynat → döngüde oynatır (tıklayınca durur/devam eder); ?t=12 → o anı gösterir.
+const q = new URLSearchParams(location.search);
+if (q.has('oynat') || q.has('t')) {
+  const cv = document.getElementById('c');
+  cv.style.cssText = 'height:100vh;width:auto;margin:0 auto;cursor:pointer';
+  const label = document.createElement('div');
+  label.style.cssText = 'position:fixed;left:8px;top:8px;font:13px system-ui;color:#c9cfdb';
+  document.body.append(label);
+  window.hazir.then(() => {
+    if (q.has('t')) { render(Number(q.get('t'))); label.textContent = `${q.get('t')} sn`; return; }
+    // Sesli önizleme: tarayıcı sesi ancak tıklamayla başlatır.
+    let actx = null, buf = null, s0 = 0;
+    render(0);
+    label.textContent = '▶ Sesli oynatmak için görüntüye tıkla';
+    cv.onclick = async () => {
+      if (!actx) {
+        actx = new AudioContext(); buf = await loadMusic(actx);
+        s0 = actx.currentTime + 0.1; playMusic(actx, buf, s0, actx.destination);
+        requestAnimationFrame(step);
+      } else if (actx.state === 'running') actx.suspend(); else actx.resume();
+    };
+    const step = () => {
+      let t = actx.currentTime - s0;
+      if (t > TOTAL + 1) { s0 = actx.currentTime + 0.1; playMusic(actx, buf, s0, actx.destination); t = 0; }
+      render(clamp(t, 0, TOTAL));
+      label.textContent = `${Math.max(0, t).toFixed(1)} / ${TOTAL.toFixed(1)} sn · sesli taslak · tıkla: durdur/devam`;
+      requestAnimationFrame(step);
+    };
+  });
+}
+</script>
+</body>
+</html>

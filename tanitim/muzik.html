@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ahenk · Müzik örnekleri</title>
+<style>
+  body { margin: 0; min-height: 100vh; background: linear-gradient(#1d3357, #0c1729); color: #f5f0e6; font: 16px/1.45 'Segoe UI', system-ui, sans-serif; }
+  main { max-width: 460px; margin: 0 auto; padding: 28px 18px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .muted { color: #9fb0cc; font-size: 14px; margin: 0 0 18px; }
+  .card { background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .12); border-radius: 14px; padding: 16px; margin: 14px 0; }
+  .card h2 { margin: 0; font-size: 20px; }
+  .card h2 b { color: #5fe3bf; margin-right: 6px; }
+  .card p { margin: 4px 0 12px; color: #c9cfdb; font-size: 14px; }
+  button { font: inherit; font-weight: 600; min-height: 44px; padding: 8px 22px; border-radius: 8px; border: 0; background: #0b7a63; color: #fff; cursor: pointer; }
+  button[aria-pressed="true"] { background: #f5f0e6; color: #182b49; }
+  .bar { height: 4px; background: rgb(255 255 255 / .12); border-radius: 4px; margin-top: 12px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: #5fe3bf; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Müzik örnekleri</h1>
+  <p class="muted">Her biri 15 saniye. Hepsi özgün: tarayıcıda notası notasına üretildi, telif yok. Sesini açıp dinle.</p>
+  <div id="list"></div>
+</main>
+<script type="module">
+import { SONGS, playSong } from './muzik.js';
+const LEN = 15;
+let ctx = null, current = null, timer = null;
+const list = document.getElementById('list');
+
+function stop() {
+  if (ctx) ctx.close();
+  ctx = null; clearInterval(timer);
+  for (const b of list.querySelectorAll('button')) { b.setAttribute('aria-pressed', 'false'); b.textContent = 'Dinle'; }
+  for (const i of list.querySelectorAll('.bar i')) i.style.width = '0';
+  current = null;
+}
+
+for (const [key, song] of Object.entries(SONGS)) {
+  const card = document.createElement('section'); card.className = 'card';
+  card.innerHTML = `<h2><b>${key}</b> ${song.ad}</h2><p>${song.tarz}</p><button type="button" aria-pressed="false">Dinle</button><div class="bar"><i></i></div>`;
+  const btn = card.querySelector('button'), fill = card.querySelector('.bar i');
+  btn.onclick = () => {
+    const was = current;
+    stop();
+    if (was === key) return;
+    ctx = new AudioContext();
+    const t0 = ctx.currentTime + 0.1;
+    playSong(ctx, key, t0, LEN);
+    current = key; btn.setAttribute('aria-pressed', 'true'); btn.textContent = 'Durdur';
+    timer = setInterval(() => {
+      const p = (ctx.currentTime - t0) / LEN;
+      fill.style.width = `${Math.min(100, p * 100)}%`;
+      if (p >= 1) stop();
+    }, 100);
+  };
+  list.append(card);
+}
+
+// Kontrol için: parçayı sessizce dosyaya çizip en yüksek ve ortalama seviyeyi döndürür.
+window.olc = async (key, len = LEN) => {
+  const off = new OfflineAudioContext(2, 44100 * len, 44100);
+  playSong(off, key, 0.05, len - 0.1);
+  const buf = await off.startRendering();
+  let peak = 0, sum = 0, n = 0;
+  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) { const x = Math.abs(d[i]); if (x > peak) peak = x; sum += x * x; n++; } }
+  const db = (x) => Math.round(20 * Math.log10(x) * 10) / 10;
+  return { key, peakDb: db(peak), rmsDb: db(Math.sqrt(sum / n)), nan: Number.isNaN(peak) };
+};
+</script>
+</body>
+</html>

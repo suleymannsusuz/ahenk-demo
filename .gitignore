@@ -1,0 +1,17 @@
+# Gizli bilgiler
+gemini-anahtar.txt
+*anahtar*
+.env
+.env.*
+*.key
+
+# Üretilen / yerel dosyalar
+__pycache__/
+*.pyc
+.claude/
+.DS_Store
+Thumbs.db
+
+# Tanıtım filmi: ham kayıt kareleri ve müzik (lisans) repoya girmez
+tanitim/kayit/
+tanitim/muzik/

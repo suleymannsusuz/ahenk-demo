@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ahenk · İç renk seçenekleri</title>
+<style>
+  body { margin: 0; padding: 16px; background: #cfd4de; color: #182b49; font: 15px/1.45 system-ui, sans-serif; }
+  .list { display: flex; gap: 16px; flex-wrap: wrap; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  iframe { width: 340px; height: 640px; border: 0; border-radius: 22px; box-shadow: 0 8px 22px rgb(24 43 73 / .2); pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="list" id="list"></div>
+<script>
+  const palette = (bg, line, muted, button) =>
+    `:root{--ivory:${bg};--surface:#ffffff;--line:${line};--brown:${muted}}.app{background:${bg}}.btn.primary{background:${button};border-color:${button};color:#fff}`;
+  const options = [
+    ['A · Ferah beyaz ve zümrüt', palette('#f4f6fa', '#e0e5ee', '#55617a', '#0b7a63')],
+    ['B · Nane dokunuşu', palette('#edf7f4', '#d3e8e1', '#46606a', '#182b49')],
+    ['C · Kırık beyaz', palette('#faf8f4', '#e9e4da', '#5d6270', '#0b7a63')],
+  ];
+  for (const [title, css] of options) {
+    const box = document.createElement('div');
+    const heading = document.createElement('h2');
+    heading.textContent = title;
+    const frame = document.createElement('iframe');
+    frame.title = title;
+    frame.addEventListener('load', () => {
+      const style = frame.contentDocument.createElement('style');
+      style.textContent = css;
+      frame.contentDocument.head.append(style);
+    });
+    frame.src = 'index.html#bugun';
+    box.append(heading, frame);
+    document.getElementById('list').append(box);
+  }
+</script>
+</body>
+</html>
